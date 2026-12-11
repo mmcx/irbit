@@ -34,6 +34,7 @@ import android.graphics.Typeface
 import android.util.Base64
 import android.widget.ScrollView
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import android.provider.AlarmClock
@@ -225,7 +226,9 @@ class MainActivity : Activity() {
         CrashReporter.install(this)
         super.onCreate(state)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.isNavigationBarContrastEnforced = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isNavigationBarContrastEnforced = false
+        }
         setContentView(R.layout.screen)
         screen = findViewById(R.id.screen)
         ViewCompat.setOnApplyWindowInsetsListener(screen) { view, insets ->
@@ -283,7 +286,12 @@ class MainActivity : Activity() {
             }
             screen.invalidate()
         }
-        val held = getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+        val held = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_HOME) == true
+        } else {
+            val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            packageManager.resolveActivity(homeIntent, 0)?.activityInfo?.packageName == packageName
+        }
         if (!held && !preferences.getBoolean("home_offer_seen", false)) {
             dialogBuilder().setMessage(R.string.home_offer)
                 .setPositiveButton(R.string.home_role) { _, _ -> requestHomeRole() }
@@ -294,14 +302,16 @@ class MainActivity : Activity() {
     }
 
     private fun requestHomeRole() {
-        val role = getSystemService(RoleManager::class.java)
-        if (role != null && role.isRoleAvailable(RoleManager.ROLE_HOME) && !role.isRoleHeld(RoleManager.ROLE_HOME)) {
-            try {
-                @Suppress("DEPRECATION")
-                startActivityForResult(role.createRequestRoleIntent(RoleManager.ROLE_HOME), 21)
-                return
-            } catch (_: android.content.ActivityNotFoundException) {
-                // Some system images only expose the default-app settings.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val role = getSystemService(RoleManager::class.java)
+            if (role != null && role.isRoleAvailable(RoleManager.ROLE_HOME) && !role.isRoleHeld(RoleManager.ROLE_HOME)) {
+                try {
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(role.createRequestRoleIntent(RoleManager.ROLE_HOME), 21)
+                    return
+                } catch (_: android.content.ActivityNotFoundException) {
+                    // Some system images only expose the default-app settings.
+                }
             }
         }
         open(Intent(Settings.ACTION_HOME_SETTINGS))
@@ -476,12 +486,17 @@ class MainActivity : Activity() {
         val hideStatus = android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
         if (destination == Page.HOME && !enabled("show_status", true)) window.addFlags(hideStatus)
         else window.clearFlags(hideStatus)
-        window.insetsController?.let {
-            if (destination == Page.HOME && !enabled("show_status", true)) it.hide(WindowInsets.Type.statusBars())
-            else it.show(WindowInsets.Type.statusBars())
+        WindowCompat.getInsetsController(window, window.decorView).let { controller ->
+            if (destination == Page.HOME && !enabled("show_status", true)) {
+                controller.hide(WindowInsetsCompat.Type.statusBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.statusBars())
+            }
+
+            val isLight = !palette.dark
+            controller.isAppearanceLightStatusBars = isLight
+            controller.isAppearanceLightNavigationBars = isLight
         }
-        val appearance = WindowInsetsControllerFlags
-        window.insetsController?.setSystemBarsAppearance(if (palette.dark) 0 else appearance, appearance)
         when (page) {
             Page.HOME -> home()
             Page.APPS -> drawer()
@@ -838,12 +853,14 @@ class MainActivity : Activity() {
         view.scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
         view.scrollBarSize = dp(3)
         view.isScrollbarFadingEnabled = false
-        view.setVerticalScrollbarThumbDrawable(
-            material.shape(
-                androidx.core.graphics.ColorUtils.setAlphaComponent(palette.color("secondaryText"), 128),
-                dp(2).toFloat(),
-            ),
-        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            view.setVerticalScrollbarThumbDrawable(
+                material.shape(
+                    androidx.core.graphics.ColorUtils.setAlphaComponent(palette.color("secondaryText"), 128),
+                    dp(2).toFloat(),
+                ),
+            )
+        }
     }
 
     private fun noteView(size: Int = moduleSize("font_size_note", 18)): TextView = label("", size).apply {
@@ -1678,12 +1695,18 @@ class MainActivity : Activity() {
         val userThemes = importedThemesList()
         val themeOptions = mutableListOf(
             "auto" to getString(R.string.theme_auto),
-            "material-you" to getString(R.string.theme_material_you),
-            "material-you:light" to "${getString(R.string.theme_material_you)} · ${getString(R.string.theme_day)}",
-            "material-you:dark" to "${getString(R.string.theme_material_you)} · ${getString(R.string.theme_night)}",
-            "gruvbox-dark:dark" to "Gruvbox Dark",
-            "gruvbox-light:light" to "Gruvbox Light",
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            themeOptions += "material-you" to getString(R.string.theme_material_you)
+            themeOptions += "material-you:light" to "${getString(R.string.theme_material_you)} · ${getString(R.string.theme_day)}"
+            themeOptions += "material-you:dark" to "${getString(R.string.theme_material_you)} · ${getString(R.string.theme_night)}"
+        } else {
+            themeOptions += "material-you" to "Material 3"
+            themeOptions += "material-you:light" to "Material 3 · ${getString(R.string.theme_day)}"
+            themeOptions += "material-you:dark" to "Material 3 · ${getString(R.string.theme_night)}"
+        }
+        themeOptions += "gruvbox-dark:dark" to "Gruvbox Dark"
+        themeOptions += "gruvbox-light:light" to "Gruvbox Light"
         userThemes.forEach { themeOptions += it.storageKey to themeDisplayName(it) }
         val activeTheme = activeThemeId()
         val themeIndex = themeOptions.indexOfFirst { it.first == activeTheme }.takeIf { it >= 0 } ?: 0
@@ -2115,24 +2138,26 @@ class MainActivity : Activity() {
         val matching = userThemes.filter { it.dark == dark }
         val currentId = preferences.getString(idKey, null)
             ?: importedTheme(legacyKey)?.storageKey
-        val currentLabel = when (currentId) {
-            "material-you" -> getString(R.string.theme_material_you)
-            else -> matching.firstOrNull { it.storageKey == currentId }?.let(::themeDisplayName)
-                ?: getString(R.string.default_theme)
+        val materialLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getString(R.string.theme_material_you)
+        } else {
+            "Material 3"
         }
+        val options = mutableListOf<Pair<String?, String>>(
+            null to getString(R.string.default_theme),
+            "material-you" to materialLabel
+        )
+        matching.forEach { options += it.storageKey to themeDisplayName(it) }
+        val selectedIdx = options.indexOfFirst { it.first == currentId }.takeIf { it >= 0 } ?: 0
+        val currentLabel = options[selectedIdx].second
         setting(content, "${getString(title)} · $currentLabel") {
-            val choices = listOf(getString(R.string.default_theme), getString(R.string.theme_material_you)) +
-                matching.map(::themeDisplayName)
-            val selectedIdx = when (currentId) {
-                "material-you" -> 1
-                else -> matching.indexOfFirst { it.storageKey == currentId }.let { if (it >= 0) it + 2 else 0 }
-            }
-            chooseOne(title, choices, selectedIdx) { position ->
-                when (position) {
-                    0 -> preferences.edit().remove(idKey).remove(legacyKey).apply()
-                    1 -> preferences.edit().putString(idKey, "material-you").remove(legacyKey).apply()
+            chooseOne(title, options.map { it.second }, selectedIdx) { position ->
+                val chosenId = options[position].first
+                when (chosenId) {
+                    null -> preferences.edit().remove(idKey).remove(legacyKey).apply()
+                    "material-you" -> preferences.edit().putString(idKey, "material-you").remove(legacyKey).apply()
                     else -> {
-                        val chosen = matching[position - 2]
+                        val chosen = matching.first { it.storageKey == chosenId }
                         preferences.edit()
                             .putString(idKey, chosen.storageKey)
                             .putString(legacyKey, chosen.json.toString())
@@ -3223,10 +3248,12 @@ class MainActivity : Activity() {
     private fun themedEditText() = TextInputEditText(material.context(this)).apply {
         typeface = selectedTypeface
         highlightColor = material.secondaryContainer
-        textCursorDrawable?.mutate()?.let { it.setTint(material.primary); textCursorDrawable = it }
-        textSelectHandle?.mutate()?.let { it.setTint(material.primary); setTextSelectHandle(it) }
-        textSelectHandleLeft?.mutate()?.let { it.setTint(material.primary); setTextSelectHandleLeft(it) }
-        textSelectHandleRight?.mutate()?.let { it.setTint(material.primary); setTextSelectHandleRight(it) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            textCursorDrawable?.mutate()?.let { it.setTint(material.primary); textCursorDrawable = it }
+            textSelectHandle?.mutate()?.let { it.setTint(material.primary); setTextSelectHandle(it) }
+            textSelectHandleLeft?.mutate()?.let { it.setTint(material.primary); setTextSelectHandleLeft(it) }
+            textSelectHandleRight?.mutate()?.let { it.setTint(material.primary); setTextSelectHandleRight(it) }
+        }
     }
 
     private fun styledField() = themedEditText().apply {

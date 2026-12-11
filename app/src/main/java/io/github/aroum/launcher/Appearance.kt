@@ -3,6 +3,7 @@ package io.github.aroum.launcher
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
+import android.os.Build
 import io.github.aroum.android.common.SfntFonts
 import io.github.aroum.android.common.ThemeColors
 import io.github.aroum.android.common.ThemeJson
@@ -137,7 +138,25 @@ internal class CustomTheme private constructor(
         }
 
         fun materialYou(context: Context, dark: Boolean): CustomTheme {
-            fun hex(resId: Int): String = String.format(Locale.ROOT, "#%06X", context.getColor(resId) and 0xFFFFFF)
+            fun hex(resId: Int): String {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    return String.format(Locale.ROOT, "#%06X", context.getColor(resId) and 0xFFFFFF)
+                }
+                return when (resId) {
+                    android.R.color.system_neutral1_900 -> if (dark) "#141218" else "#1D1B20"
+                    android.R.color.system_neutral1_800 -> "#211F26"
+                    android.R.color.system_neutral1_100 -> if (dark) "#E6E0E9" else "#F3EDF7"
+                    android.R.color.system_neutral1_50 -> "#FEF7FF"
+                    android.R.color.system_neutral2_700 -> "#49454F"
+                    android.R.color.system_neutral2_200 -> if (dark) "#CCC2DC" else "#E7E0EC"
+                    android.R.color.system_accent1_600 -> "#6750A4"
+                    android.R.color.system_accent1_200 -> "#D0BCFF"
+                    android.R.color.system_accent2_700 -> "#4A4458"
+                    android.R.color.system_accent2_100 -> "#E8DEF8"
+                    android.R.color.system_accent3_600 -> "#7D5260"
+                    else -> "#EFB8C8" // system_accent3_200
+                }
+            }
             val values = if (dark) {
                 listOf(
                     hex(android.R.color.system_neutral1_900),

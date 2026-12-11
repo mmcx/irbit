@@ -14,7 +14,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.aroum.launcher"
-        minSdk = 31
+        minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = providers.environmentVariable("IRBIT_VERSION_CODE").map(String::toInt).getOrElse(261212)

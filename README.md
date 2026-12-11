@@ -6,7 +6,7 @@
 
 <img src="docs/screenshots/irbit.png" width="96" alt="irbit app icon">
 
-**irbit** is a minimalist launcher for Android 12 and later. Its home screen can show a clock, weather, calendar events, a Markdown note with interactive tasks, and up to 24 pinned apps.
+**irbit** is a minimalist launcher for Android 9 and later. Its home screen can show a clock, weather, calendar events, a Markdown note with interactive tasks, and up to 24 pinned apps.
 
 <img src="docs/screenshots/home.png" width="240" alt="irbit home screen with weather and a note"> <img src="docs/screenshots/settings.png" width="240" alt="irbit settings categories">
 

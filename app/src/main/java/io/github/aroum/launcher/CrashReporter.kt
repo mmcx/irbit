@@ -119,6 +119,7 @@ internal object CrashReporter {
     }.getOrNull()
 
     fun recoverSystemExit(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         try {
             val manager = context.getSystemService(ActivityManager::class.java) ?: return
             val previous = runCatching {
